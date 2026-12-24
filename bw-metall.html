@@ -1,0 +1,485 @@
+<title>B&W Metall</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="B&W Metall on eestikeelne 3D tehasemäng telefonile: plasmalõikus, painutus, treimine, profiilisaag, keevitus, värvimisliin ja pakkimine. Automatiseeri töid, palka töölisi ja teeni mänguraha. Tume tööstuslik välimus sädemete, tõstuki ja vanaraua hunnikuga.">
+<style>
+/* paigutus: olekuriba, 3D tehas, all juhtpaneel */
+:root{color-scheme:dark;--bg:#101418;--panel:#171e24;--card:#212a32;--line:#34424d;--fg:#eaf0f4;--mute:#94a6b3;--amber:#ffb020;--arc:#5fd4ff;--good:#57d38c;--bad:#ff6b5e}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{padding-block:6px;border-bottom:3px solid var(--amber)}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.firm{font-weight:900;letter-spacing:.08em}
+#money{font-size:22px;font-weight:800;color:var(--amber);font-variant-numeric:tabular-nums}
+#clock,#stat{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+#contract{display:flex;gap:8px;align-items:center;font-size:12px;margin-top:2px}
+#contract span{flex:1;min-width:0}
+#view{flex:1;min-height:0;position:relative;touch-action:none}
+canvas{display:block}
+#toast{position:absolute;left:12px;right:12px;top:8px;text-align:center;pointer-events:none;font-weight:700;text-shadow:0 1px 4px #000,0 0 8px #000}
+#float{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+#float button{background:rgba(23,30,36,.9)}
+#deck{background:var(--panel);height:45%;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+#deck.mini{height:auto}
+#deck.mini #body{display:none}
+nav{display:flex}
+nav button{flex:1;border-radius:0;background:none;border:0;border-bottom:3px solid var(--line);color:var(--mute);min-height:48px;padding:4px 0;font-size:12px}
+nav button i{display:block;font-style:normal;font-size:18px;line-height:20px}
+nav button.on{color:var(--fg);border-bottom-color:var(--amber);background:var(--card)}
+#body{overflow-y:auto;flex:1;padding-block:10px}
+button{font:600 13px system-ui,sans-serif;background:#2b3640;color:var(--fg);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 10px;touch-action:manipulation}
+button:disabled{opacity:.38}
+button.on{background:var(--amber);border-color:var(--amber);color:#1a1200}
+button:focus-visible,input:focus-visible{outline:2px solid var(--arc)}
+.card{background:var(--card);border-radius:10px;padding:10px;margin-bottom:8px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.head b{font-size:14px}
+.head small,.row small{color:var(--mute);display:block;font-size:12px}
+.row{display:flex;gap:6px;align-items:center;margin-top:6px}
+.row>div{flex:1;min-width:0}
+.prog{height:5px;background:#0b0f12;border-radius:3px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--good)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.chips span{font-size:12px;background:#0d1216;border-radius:20px;padding:3px 9px;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:34px;accent-color:var(--amber)}
+.set label{display:flex;justify-content:space-between;font-size:13px}
+</style>
+<header class="gut">
+ <div class="top"><span class="firm">B&amp;W METALL</span><span id="clock"></span><span id="money"></span></div>
+ <div class="top"><span id="stat"></span></div>
+ <div id="contract"><span id="ctext"></span><button id="dl" disabled>Tarni</button></div>
+</header>
+<div id="view"><div id="toast" aria-live="polite">Tehas laeb…</div>
+ <div id="float"><button id="tune" hidden></button><button id="home" hidden>Kogu tehas</button></div></div>
+<div id="deck">
+ <nav><button data-t="work" class="on"><i>⚙</i>Tööd</button><button data-t="store"><i>▦</i>Ladu</button><button data-t="up"><i>▲</i>Arendus</button><button data-t="hide" id="hide"><i>▾</i>Peida</button></nav>
+ <div id="body" class="gut"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('toast').textContent='3D mootorit ei õnnestunud laadida. Kontrolli internetti ja laadi leht uuesti.';throw 0;}
+
+/* ---------- reeglid ---------- */
+const NAMES={sheet:'Lehtmetall',profile:'Profiiltoru',bar:'Ümarlatt',blank:'Toorik',piece:'Torujupp',bracket:'Nurk',shaft:'Võll',flange:'Äärik',frame:'Raam',painted:'Värvitud raam'};
+const RAW={sheet:30,profile:24,bar:28},GOODS={bracket:30,shaft:75,flange:42,frame:100,painted:165};
+const MN={saw:'Profiilisaag',plasma:'CNC plasmapink',brake:'Painutuspink',lathe:'Treipink',weld:'Keevitus',pack:'Pakkimine'};
+const JOBS={
+ saw:{m:'saw',name:'Sae profiil (4 juppi)',need:{profile:1},to:'piece',qty:4,time:7,scrap:1},
+ cut:{m:'plasma',name:'Lõika toorikud (kuni 4)',need:{sheet:1},to:'blank',qty:4,time:9,scrap:2},
+ bend:{m:'brake',name:'Painuta nurk',need:{blank:1},to:'bracket',qty:1,time:4,scrap:.3},
+ shaft:{m:'lathe',name:'Trei võll',need:{bar:1},to:'shaft',qty:1,time:9,scrap:2},
+ flange:{m:'lathe',name:'Trei äärik',need:{blank:1},to:'flange',qty:1,time:6,scrap:.5},
+ weld:{m:'weld',name:'Keevita raam',need:{bracket:1,piece:2},to:'frame',qty:1,time:9,scrap:.5},
+ pack:{m:'pack',name:'Paki alus (+30% hinnast)',need:{},to:null,qty:0,time:6,scrap:0}};
+const fresh=()=>({money:300,rep:0,stock:{sheet:2,profile:2,bar:1,blank:0,piece:0,bracket:0,shaft:0,flange:0,frame:0,painted:0},
+ price:Object.assign({},RAW,GOODS),scrap:0,scrapPrice:.8,lvl:{saw:1,plasma:1,brake:1,lathe:1,weld:1,pack:1},workers:2,lifts:1,owned:{},auto:{},autobuy:false,
+ contract:null,clock:480,day:1,set:{v:3000,h:3,k:2.2}});
+let S=fresh();
+try{const d=JSON.parse(localStorage.getItem('bwmetall'));if(d&&d.stock)S=Object.assign(S,d);}catch(e){}
+const busy={saw:null,plasma:null,brake:null,lathe:null,weld:null,pack:null};
+let lifts=[],liftQ=[],paint=null;
+function save(){try{const c=JSON.parse(JSON.stringify(S));
+ for(const m in busy){const b=busy[m];if(!b)continue;for(const k in b.used)c.stock[k]+=b.used[k];}
+ if(paint)c.stock.frame++;
+ for(const t of liftQ.concat(lifts.map(l=>l.task).filter(Boolean)))c.money+=t.pay||0;
+ localStorage.setItem('bwmetall',JSON.stringify(c));}catch(e){}}
+let toastT=0;
+function toast(t,c){const e=$('toast');e.textContent=t;e.style.color=c||'#fff';toastT=3.2;}
+
+/* plasma seaded (mängulised väärtused) */
+const realKerf=()=>+(1.5+(S.set.h-1.5)*.3-(S.set.v-2200)/4000).toFixed(2);
+function quality(){const s=S.set;return Math.max(.3,Math.min(1,1-Math.abs(s.v-2200)/4000-Math.abs(s.h-1.5)*.1-Math.abs(s.k-realKerf())*.35));}
+
+/* ---------- renderdus ---------- */
+const view=$('view');
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,1.6));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;view.prepend(R.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x151a1f);scene.fog=new THREE.Fog(0x151a1f,40,80);
+const cam=new THREE.PerspectiveCamera(45,1,.1,120);
+{const e=new THREE.Scene();e.add(new THREE.Mesh(new THREE.BoxGeometry(20,10,20),new THREE.MeshBasicMaterial({color:0x2a3036,side:THREE.BackSide})));
+ for(let i=-1;i<=1;i++){const p=new THREE.Mesh(new THREE.BoxGeometry(2,.2,12),new THREE.MeshBasicMaterial({color:0xffffff}));p.position.set(i*6,4.8,0);e.add(p);}
+ scene.environment=new THREE.PMREMGenerator(R).fromScene(e,.04).texture;}
+scene.add(new THREE.HemisphereLight(0xbfd4e6,0x302820,.45));
+const sun=new THREE.DirectionalLight(0xfff0d8,1.2);sun.position.set(7,16,9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});sun.shadow.bias=-.0005;sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
+function tex(w,h,draw,rx,ry){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx||1,ry||1);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t;}
+const concrete=tex(256,256,(g,w,h)=>{g.fillStyle='#6d6f70';g.fillRect(0,0,w,h);for(let i=0;i<7000;i++){const v=70+Math.random()*80|0;g.fillStyle=`rgba(${v},${v},${v},.35)`;g.fillRect(Math.random()*w,Math.random()*h,2,2);}g.strokeStyle='#4a4c4e';g.lineWidth=2;g.strokeRect(0,0,w,h);},7,7);
+const mat=(c,m,r,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,metalness:m,roughness:r},o));
+const steel=mat(0xb9c0c6,.95,.32),dark=mat(0x2c3238,.7,.5),blue=mat(0x1f5f99,.4,.38),orange=mat(0xd9671e,.35,.4),green=mat(0x2f6e55,.4,.4),yellow=mat(0xf0b000,.2,.5),rubber=mat(0x15171a,.1,.9),red=mat(0xb8322a,.3,.4),wood=mat(0x9a7444,0,.85),rust=mat(0x8a5638,.6,.65),white=mat(0xdfe3e6,.1,.6);
+function mesh(geo,m,x,y,z,p){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;(p||scene).add(o);return o;}
+const box=(w,h,d,m,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
+const cyl=(r,h,m,x,y,z,p,s)=>mesh(new THREE.CylinderGeometry(r,r,h,s||20),m,x,y,z,p);
+const ball=(r,m,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,16,12),m,x,y,z,p);
+const group=(x,y,z,p)=>{const g=new THREE.Group();g.position.set(x,y,z);(p||scene).add(g);return g;};
+function label(text,w,color,bg){const t=tex(512,128,g=>{if(bg){g.fillStyle=bg;g.fillRect(0,0,512,128);}g.fillStyle=color;g.font='900 68px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,68,490);});
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.scale.set(w,w/4,1);return s;}
+
+/* ---------- hoone ---------- */
+const floor=mesh(new THREE.PlaneGeometry(34,34),mat(0xffffff,.05,.75,{map:concrete}),0,0,0);floor.rotation.x=-Math.PI/2;
+box(20,6,.3,mat(0x3b444c,.3,.7),0,3,-7);
+for(let i=-10;i<=10;i+=5)box(.3,6,.35,dark,i,3,-6.75);
+{const sg=mesh(new THREE.PlaneGeometry(8,2),new THREE.MeshBasicMaterial({map:tex(512,128,g=>{g.fillStyle='#10151a';g.fillRect(0,0,512,128);g.fillStyle='#ffb020';g.fillRect(0,112,512,16);g.fillStyle='#fff';g.font='900 74px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('B&W METALL',256,60,490);})}),0,4.3,-6.55);sg.castShadow=false;}
+for(const z of[-1.9,2.1])box(14,.02,.12,yellow,0,.012,z);
+
+/* ---------- masinad ---------- */
+const M={},hit=[];
+function station(key,x,z){const g=group(x,0,z);
+ box(3.6,.02,2.5,mat(0x8a6a10,.1,.8),0,.01,0,g);box(3.4,.022,2.3,mat(0x454a4e,.1,.85),0,.012,0,g);
+ const lamp=mat(0x222222,0,.4,{emissive:0x000000});cyl(.06,1.6,dark,1.6,.8,-1,g);cyl(.13,.26,lamp,1.6,1.73,-1,g);
+ const n=label(MN[key],2.3,'#fff','rgba(10,14,18,.85)');n.position.set(0,2.75,-.6);g.add(n);
+ const zone=box(3.6,2.4,2.5,new THREE.MeshBasicMaterial({visible:false}),0,1.2,0,g);zone.userData.m=key;zone.castShadow=false;hit.push(zone);
+ M[key]={g,lamp,x,z};return g;}
+/* profiilisaag */
+{const g=station('saw',-5,-4);
+ box(1.2,.8,.9,blue,0,.4,0,g);box(3.2,.08,.5,steel,0,.86,0,g);for(let x=-1.5;x<=1.5;x+=.3){const r=cyl(.05,.55,dark,x,.92,0,g,10);r.rotation.x=Math.PI/2;}
+ const stockT=box(1.8,.18,.18,dark,-.7,1.06,0,g);
+ const arm=group(.35,1,-.65,g);box(.2,.55,.2,orange,0,.25,0,arm);box(.16,.16,.9,orange,0,.55,.4,arm);
+ const blade=group(0,.55,.68,arm);const d=cyl(.34,.035,steel,0,0,0,blade,32);d.rotation.z=Math.PI/2;box(.04,.1,.62,dark,0,0,0,blade);box(.12,.3,.75,orange,0,.3,0,blade);
+ Object.assign(M.saw,{arm,blade,stockT});}
+/* plasma */
+{const g=station('plasma',0,-4);
+ for(const x of[-1.3,1.3])for(const z of[-.7,.7])box(.15,.8,.15,dark,x,.4,z,g);
+ box(3,.2,1.8,blue,0,.75,0,g);for(let x=-1.3;x<=1.31;x+=.2)box(.04,.12,1.6,dark,x,.9,0,g);
+ box(2.5,.05,1.4,mat(0x8d949b,.9,.45),0,.99,0,g);
+ const gan=group(0,0,0,g);box(.16,.6,.16,orange,0,1.15,-1,gan);box(.16,.6,.16,orange,0,1.15,1,gan);box(.2,.2,2.15,orange,0,1.5,0,gan);
+ const head=group(0,0,0,gan);box(.26,.28,.26,dark,0,1.42,0,head);const nozzle=group(0,0,0,head);cyl(.055,.28,steel,0,1.2,0,nozzle);
+ const arc=ball(.05,new THREE.MeshBasicMaterial({color:0xdff6ff}),0,1.04,0,head);const light=new THREE.PointLight(0x6fd0ff,0,5);light.position.set(0,1.3,0);head.add(light);
+ const hot=mat(0x221000,0,.6,{emissive:0xff6a10});
+ const cuts=[[-.6,-.33],[.6,-.33],[.6,.33],[-.6,.33]].map(([x,z])=>{const t=mesh(new THREE.TorusGeometry(.27,.015,6,48),hot,x,1.02,z,g);t.rotation.x=Math.PI/2;t.userData={x,z};return t;});
+ Object.assign(M.plasma,{gan,head,nozzle,arc,light,cuts});}
+/* painutus */
+{const g=station('brake',5,-4);
+ for(const x of[-1.25,1.25])box(.3,2.2,1,green,x,1.1,-.2,g);box(2.8,.4,.8,green,0,2.2,-.2,g);box(2.2,.8,.5,green,0,.4,.1,g);box(2.2,.14,.3,steel,0,.87,.1,g);
+ const ram=group(0,0,0,g);box(2.2,.45,.3,yellow,0,1.72,.1,ram);const v=cyl(.11,2.2,steel,0,1.47,.1,ram,3);v.rotation.z=Math.PI/2;
+ const wings=[-1,1].map(s=>{const h=group(0,.97,.1,g);box(1.4,.04,.4,steel,0,0,s*.2,h);h.userData.s=s;return h;});
+ Object.assign(M.brake,{ram,wings});}
+/* treipink */
+{const g=station('lathe',-5,0);
+ box(3,.5,.8,dark,0,.25,0,g);box(3,.2,.6,steel,0,.6,0,g);box(.8,.9,.8,blue,-1.2,1.1,0,g);box(.4,.5,.5,blue,1.3,.95,0,g);
+ const chuck=group(-.68,1.15,0,g);const c=cyl(.3,.2,steel,0,0,0,chuck);c.rotation.z=Math.PI/2;for(let i=0;i<3;i++){const a=i*2.094;box(.12,.12,.12,dark,.14,Math.sin(a)*.2,Math.cos(a)*.2,chuck);}
+ const wm=mat(0xa8854f,.9,.45),seg=[];for(let i=0;i<10;i++){const s=cyl(.16,.16,wm,-.44+i*.16,1.15,0,g);s.rotation.z=Math.PI/2;seg.push(s);}
+ const tool=group(0,0,0,g);box(.3,.25,.3,orange,0,.83,.42,tool);const tip=box(.07,.07,.3,steel,0,1.12,.28,tool);
+ Object.assign(M.lathe,{chuck,seg,tool,tip});}
+/* keevitus */
+{const g=station('weld',0,0);
+ box(2.2,.1,1.2,dark,0,.85,0,g);for(const x of[-1,1])for(const z of[-.5,.5])box(.1,.8,.1,dark,x,.4,z,g);
+ const fr=group(0,.96,0,g);for(const z of[-.35,.35])box(1.4,.1,.1,steel,0,0,z,fr);for(const x of[-.65,.65])box(.1,.1,.8,steel,x,0,0,fr);
+ box(.55,.8,.45,red,-1.35,.4,-.7,g);cyl(.16,1.3,green,-1.35,.65,.1,g);
+ const spot=ball(.06,new THREE.MeshBasicMaterial({color:0xeaf4ff}),0,1.04,0,g);const light=new THREE.PointLight(0x9fc8ff,0,7);light.position.set(0,1.6,0);g.add(light);
+ Object.assign(M.weld,{spot,light,fr});}
+/* pakkimine */
+{const g=station('pack',5,0);
+ box(2.4,.12,1.1,wood,-.2,.8,0,g);for(const x of[-1.3,.9])box(.1,.75,.9,dark,x,.38,0,g);
+ const crate=box(.8,.6,.7,mat(0xb89466,0,.8),-.2,1.16,0,g);const wrap=box(.82,.62,.72,mat(0xcfefff,.1,.15,{transparent:true,opacity:.35}),-.2,1.16,0,g);
+ for(let i=0;i<3;i++)box(.8,.1,.7,wood,1.35,.06+i*.12,.4,g);
+ Object.assign(M.pack,{crate,wrap});}
+
+/* ---------- ladu, kast, vanaraud, veok, söögilaud ---------- */
+const RACK={x:-6,z:3.6};const rack=group(RACK.x,0,RACK.z);
+box(2.4,.1,1.6,dark,0,.05,0,rack);
+const rawMeshes={sheet:[],profile:[],bar:[]};
+for(let i=0;i<10;i++){rawMeshes.sheet.push(box(1,.05,.7,steel,-.6,.14+i*.06,-.3,rack));
+ rawMeshes.profile.push(box(1.1,.1,.1,dark,.6,.16+(i/3|0)*.11,-.55+(i%3)*.14,rack));
+ const b=cyl(.07,1,mat(0xa8854f,.9,.4),.35+(i%4)*.17,.18+(i/4|0)*.15,.35,rack,12);b.rotation.z=Math.PI/2;b.position.x=.55;b.position.z=.1+(i%4)*.17;rawMeshes.bar.push(b);}
+const CRATE={x:5.6,z:3};
+box(2,.08,1.4,yellow,CRATE.x,.04,CRATE.z);for(const s of[-1,1]){box(2,.45,.06,yellow,CRATE.x,.27,CRATE.z+s*.7);box(.06,.45,1.4,yellow,CRATE.x+s,.27,CRATE.z);}
+const SCRAP={x:6,z:6.2};
+{const n=label('Vanaraud',1.8,'#fff','rgba(10,14,18,.85)');n.position.set(SCRAP.x,1.9,SCRAP.z);scene.add(n);}
+const scraps=[];const sgeos=[new THREE.BoxGeometry(.35,.05,.2),new THREE.CylinderGeometry(.05,.05,.45,8),new THREE.TorusGeometry(.15,.04,6,12),new THREE.TetrahedronGeometry(.18)];
+function syncScrap(){const want=Math.min(90,Math.ceil(S.scrap/1.5));
+ while(scraps.length>want)scene.remove(scraps.pop());
+ while(scraps.length<want){const n=scraps.length,a=Math.random()*6.28,r=Math.random()*Math.max(.15,1.1-n/110);
+  const o=mesh(sgeos[n%4],n%3?rust:steel,SCRAP.x+Math.cos(a)*r,2+Math.random(),SCRAP.z+Math.sin(a)*r);
+  o.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);o.userData={vy:0,floor:.07+Math.min(.9,n*.012*(1-r*.6)),rest:false};scraps.push(o);}}
+function physScrap(dt){for(const o of scraps){const u=o.userData;if(u.rest)continue;u.vy-=9.8*dt;o.position.y+=u.vy*dt;o.rotation.x+=4*dt;
+ if(o.position.y<u.floor){o.position.y=u.floor;u.vy*=-.3;if(Math.abs(u.vy)<.4)u.rest=true;}}}
+const TRUCK={x:1.5,z:8.2};
+{const t=group(TRUCK.x+1.4,0,TRUCK.z);box(2.4,.18,1.5,dark,0,.6,0,t);box(1,1.2,1.5,red,1.7,1.1,0,t);box(.05,.45,1.3,mat(0x9fd0ff,.2,.1),2.22,1.35,0,t);
+ for(const x of[-.8,.5,1.7])for(const z of[-.75,.75]){const w=cyl(.3,.22,rubber,x,.3,z,t);w.rotation.x=Math.PI/2;}
+ const n=label('B&W METALL',2.2,'#ffb020');n.position.set(0,1.5,.8);t.add(n);}
+const LUNCH={x:-5.2,z:7};
+box(2.2,.08,1,wood,LUNCH.x,.8,LUNCH.z);for(const s of[-1,1]){box(2.2,.08,.3,wood,LUNCH.x,.45,LUNCH.z+s*.8);box(.1,.8,.8,dark,LUNCH.x+s*.9,.4,LUNCH.z);}
+for(let i=0;i<5;i++){cyl(.16,.03,white,LUNCH.x-.8+i*.4,.86,LUNCH.z+(i%2?.25:-.25));ball(.08,orange,LUNCH.x-.8+i*.4,.89,LUNCH.z+(i%2?.25:-.25));}
+{const n=label('Söögilaud',1.8,'#fff','rgba(10,14,18,.85)');n.position.set(LUNCH.x,2,LUNCH.z);scene.add(n);}
+
+/* ---------- värvimisliin ja Janno ---------- */
+const LINE={x:0,z:4.3};
+const line=group(LINE.x,0,LINE.z);
+for(const x of[-2.6,2.6])box(.14,2.5,.14,dark,x,1.25,0,line);box(5.4,.1,.12,steel,0,2.5,0,line);
+box(1.4,.08,1.3,white,0,2.2,0,line);box(1.4,2.2,.08,white,0,1.1,-.65,line);
+const hookG=group(-2,0,0,line);box(.03,.7,.03,dark,0,2.1,0,hookG);
+const frameMat=mat(0xb9c0c6,.8,.35),hf=group(0,1.4,0,hookG);for(const y of[-.35,.35])box(.9,.08,.08,frameMat,0,y,0,hf);for(const x of[-.41,.41])box(.08,.7,.08,frameMat,x,0,0,hf);
+hookG.visible=false;
+{const n=label('Värvimisliin',2.3,'#fff','rgba(10,14,18,.85)');n.position.set(0,3,0);line.add(n);}
+const grayC=new THREE.Color(0xb9c0c6),paintC=new THREE.Color(0x1760c4);
+
+/* ---------- inimesed ---------- */
+const skin=mat(0xc48b63,0,.7),vest=mat(0xff7a1a,0,.6),pants=mat(0x25364a,0,.8),grey=mat(0xd8d8d8,0,.9),suit=mat(0x23232b,0,.6),overall=mat(0x3d5f86,0,.8);
+function person(o){const g=group(0,0,0),limbs=[],body=group(0,0,0,g);
+ box(.42,.55,.26,o.top,0,1.12,0,body);ball(.15,skin,0,1.57,0,body);
+ if(o.helmet){mesh(new THREE.SphereGeometry(.18,16,8,0,6.3,0,1.57),o.helmet,0,1.62,0,body);cyl(.21,.025,o.helmet,0,1.62,0,body);}
+ if(o.beard){box(.2,.14,.08,grey,0,1.49,.12,body);box(.26,.06,.26,grey,0,1.66,-.03,body);}
+ for(const s of[-1,1])for(const leg of[1,0]){const h=group(s*(leg?.11:.28),leg?.85:1.36,0,body);box(leg?.16:.11,leg?.75:.55,leg?.16:.11,leg?o.legs:o.top,0,leg?-.38:-.25,0,h);
+  if(leg)box(.18,.1,.28,rubber,0,-.8,.05,h);limbs.push({h,s:leg?s:-s,leg,side:s});}
+ return{g,limbs,body,phase:0};}
+function walk(p,tx,tz,dt,sp){const o=p.g.position,dx=tx-o.x,dz=tz-o.z,d=Math.hypot(dx,dz),st=(sp||3)*dt;
+ if(d<=st){o.x=tx;o.z=tz;for(const l of p.limbs)l.h.rotation.x=0;return true;}
+ o.x+=dx/d*st;o.z+=dz/d*st;p.g.rotation.y=Math.atan2(dx,dz);p.phase+=dt*9;for(const l of p.limbs)l.h.rotation.x=Math.sin(p.phase)*.55*l.s;return false;}
+/* tee läbi vahekäikude, et mitte masinatest läbi kõndida */
+function route(p,tx,tz){const o=p.g.position,a=z=>z<-2?-1.9:2.1;const pts=[];
+ if(Math.hypot(tx-o.x,tz-o.z)>2){pts.push([o.x,a(o.z)]);if(a(o.z)!==a(tz)){pts.push([2.5,a(o.z)],[2.5,a(tz)]);}pts.push([tx,a(tz)]);}
+ pts.push([tx,tz]);return pts;}
+function follow(p,dt,sp){if(!p.path||!p.path.length)return true;const [x,z]=p.path[0];if(walk(p,x,z,dt,sp))p.path.shift();return !p.path.length;}
+const workers=[];
+function addWorker(){const i=workers.length,w=person({top:vest,legs:pants,helmet:yellow});
+ w.load=box(.45,.12,.3,steel,0,1.05,.34,w.g);w.load.visible=false;w.home=[-2.4+i*.95,2.6];w.task=null;w.idle=true;
+ w.g.position.set(w.home[0],0,w.home[1]);workers.push(w);}
+for(let i=0;i<S.workers;i++)addWorker();
+const janno=person({top:overall,legs:overall,beard:true});janno.g.position.set(.9,0,5.4);
+box(.1,.1,.3,dark,.28,1.15,.35,janno.g);{const n=label('Janno',1.3,'#5fd4ff','rgba(10,14,18,.85)');n.position.set(0,2.15,0);janno.g.add(n);}
+const boss=person({top:suit,legs:suit,helmet:white});boss.g.position.set(-6.5,0,2.1);boss.g.scale.set(1.12,1.12,1.12);
+{const n=label('Ülemus',1.3,'#ff6b5e','rgba(10,14,18,.85)');n.position.set(0,2.15,0);boss.g.add(n);}
+const whip=group(.3,1.1,.2,boss.g),whipSeg=[];for(let i=0;i<10;i++)whipSeg.push(box(.035,.035,.16,rubber,0,0,i*.15,whip));whip.visible=false;
+
+/* ---------- tõstukid ---------- */
+function addLift(){const i=lifts.length,g=group(-1.5-i*1.8,0,6.6);
+ box(.8,.45,1.1,yellow,0,.5,0,g);box(.8,.25,.3,dark,0,.85,-.45,g);for(const x of[-.35,.35]){box(.05,.9,.05,dark,x,1.2,-.3,g);box(.05,.9,.05,dark,x,1.2,.25,g);box(.08,1.6,.08,dark,x*.8,.95,.62,g);}
+ box(.8,.05,.65,dark,0,1.65,-.02,g);ball(.13,skin,0,1.25,-.1,g);box(.3,.35,.2,vest,0,.93,-.1,g);
+ for(const x of[-.45,.45])for(const z of[-.35,.35]){const w=cyl(.2,.16,rubber,x,.2,z,g);w.rotation.z=Math.PI/2;}
+ const forks=group(0,.25,.75,g);for(const x of[-.22,.22])box(.1,.05,.7,steel,x,0,.3,forks);
+ const cargo=box(.7,.45,.55,mat(0xb89466,0,.8),0,.26,.35,forks);cargo.visible=false;
+ lifts.push({g,forks,cargo,task:null,path:[],step:0,home:[-1.5-i*1.8,6.6]});}
+for(let i=0;i<S.lifts;i++)addLift();
+function drive(l,dt){if(!l.path.length)return true;const [tx,tz]=l.path[0],o=l.g.position,dx=tx-o.x,dz=tz-o.z,d=Math.hypot(dx,dz),st=3.6*dt;
+ if(d<=st){o.x=tx;o.z=tz;l.path.shift();return !l.path.length;}o.x+=dx/d*st;o.z+=dz/d*st;l.g.rotation.y=Math.atan2(dx,dz);return false;}
+function stepLifts(dt){for(const l of lifts){
+ if(!l.task){if(liftQ.length){l.task=liftQ.shift();l.step=0;const f=l.task.from;l.path=[[f.x,6.6],[f.x,f.z+1.1]];}
+  else{if(!l.path.length&&Math.hypot(l.g.position.x-l.home[0],l.g.position.z-l.home[1])>.1)l.path=[l.home];drive(l,dt);continue;}}
+ const t=l.task;if(drive(l,dt)){
+  if(l.step===0){l.step=1;l.cargo.visible=true;l.cargo.material.color.setHex(t.color);l.path=[[t.from.x,6.6],[t.to.x,6.6],[t.to.x,t.to.z]];}
+  else{l.cargo.visible=false;if(t.pay){S.money+=t.pay;toast(t.msg+' +'+t.pay+' €','#57d38c');save();render();}l.task=null;}}
+ l.forks.position.y+=((l.step?.55:.25)-l.forks.position.y)*dt*4;}}
+
+/* ---------- osakesed ja valmis detailid ---------- */
+const sparks=[],spgeo=new THREE.BoxGeometry(.025,.025,.09),pm={spark:new THREE.MeshBasicMaterial({color:0xffc050}),chip:new THREE.MeshBasicMaterial({color:0xd9c08a}),paint:new THREE.MeshBasicMaterial({color:0x2f7fe0}),weld:new THREE.MeshBasicMaterial({color:0xcfe6ff})};
+function emit(pos,n,k){for(let i=0;i<n&&sparks.length<260;i++){const o=new THREE.Mesh(spgeo,pm[k]);o.position.copy(pos);scene.add(o);const paintK=k==='paint';
+ sparks.push({o,g:paintK?1:9.8,life:.3+Math.random()*.6,v:new THREE.Vector3((Math.random()-.5)*(paintK?.6:3),paintK?(Math.random()-.5):Math.random()*2.6,paintK?-1.5-Math.random():(Math.random()-.3)*3)});}}
+function physSparks(dt){for(let i=sparks.length-1;i>=0;i--){const s=sparks[i];s.life-=dt;s.v.y-=s.g*dt;s.o.position.addScaledVector(s.v,dt);
+ if(s.o.position.y<.03){s.o.position.y=.03;s.v.y*=-.4;s.v.x*=.7;s.v.z*=.7;}s.o.lookAt(s.o.position.x+s.v.x,s.o.position.y+s.v.y,s.o.position.z+s.v.z);
+ if(s.life<=0){scene.remove(s.o);sparks.splice(i,1);}}}
+const parts=[];
+const pgeo={bracket:new THREE.BoxGeometry(.28,.12,.2),shaft:new THREE.CylinderGeometry(.07,.07,.42,10),flange:new THREE.TorusGeometry(.12,.05,8,16),frame:new THREE.BoxGeometry(.45,.08,.35),painted:new THREE.BoxGeometry(.45,.08,.35)};
+const blueP=mat(0x1760c4,.5,.35);
+function syncParts(){for(const t in pgeo){const mine=parts.filter(p=>p.userData.t===t),want=Math.min(S.stock[t],8);
+ for(let i=mine.length;i<want;i++){const o=mesh(pgeo[t],t==='painted'?blueP:steel,CRATE.x+(Math.random()-.5)*1.3,2+Math.random(),CRATE.z+(Math.random()-.5)*.8);o.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);o.userData={t,vy:0,rest:false};parts.push(o);}
+ for(let i=want;i<mine.length;i++){scene.remove(mine[i]);parts.splice(parts.indexOf(mine[i]),1);}}}
+function physParts(dt){for(const p of parts){const u=p.userData;if(u.rest)continue;u.vy-=9.8*dt;p.position.y+=u.vy*dt;p.rotation.x+=3*dt;p.rotation.z+=2*dt;
+ let ground=.14;for(const q of parts)if(q!==p&&q.userData.rest&&Math.hypot(q.position.x-p.position.x,q.position.z-p.position.z)<.25)ground=Math.max(ground,q.position.y+.11);
+ if(p.position.y<ground){p.position.y=ground;u.vy*=-.3;if(Math.abs(u.vy)<.4){u.rest=true;p.rotation.x=u.t==='flange'?Math.PI/2:0;p.rotation.z=u.t==='shaft'?Math.PI/2:0;}}}}
+
+/* ---------- tööde loogika ---------- */
+let boost=0,morale=0,done=[],elapsed=0;
+const reserved=k=>S.contract&&S.contract.k===k?S.contract.n:0;
+const freeQty=(k,auto)=>Math.max(0,S.stock[k]-(auto?reserved(k):0));
+function packItems(auto){const out=[];const left={};for(const k in GOODS)left[k]=freeQty(k,auto);
+ const order=Object.keys(GOODS).sort((a,b)=>S.price[b]-S.price[a]);for(const k of order)while(left[k]>0&&out.length<3){left[k]--;out.push(k);}return out;}
+function can(job,auto){if(job==='pack')return packItems(auto).length>=(auto?3:1);const n=JOBS[job].need;return Object.keys(n).every(k=>freeQty(k,auto)>=n[k]);}
+const lunch=()=>S.clock>=720&&S.clock<750;
+function start(job,auto){const j=JOBS[job],say=(t,c)=>{if(!auto)toast(t,c);};
+ if(lunch())return say('Lõunapaus käib','#ffb020');
+ if(busy[j.m])return say(MN[j.m]+' on hõivatud','#ffb020');
+ if(!can(job,auto))return say('Materjali pole piisavalt','#ff6b5e');
+ const w=workers.find(w=>!w.task);if(!w)return say('Kõik töölised on ametis. Palka juurde.','#ffb020');
+ const used={};if(job==='pack')for(const k of packItems(auto))used[k]=(used[k]||0)+1;else Object.assign(used,j.need);
+ for(const k in used)S.stock[k]-=used[k];
+ busy[j.m]={job,used,t:0,state:'fetch',w};w.task=j.m;w.path=route(w,RACK.x+1.5,RACK.z-.6);syncParts();render();}
+const dur=b=>JOBS[b.job].time/(1+.35*(S.lvl[JOBS[b.job].m]-1))*(b.job==='cut'?Math.max(.6,Math.min(1.8,2200/S.set.v)):1);
+const speed=()=>(boost>0?1.4:1)*(morale>0?1.2:1);
+function finish(m){const b=busy[m],j=JOBS[b.job];busy[m]=null;b.w.task=null;b.w.path=route(b.w,b.w.home[0],b.w.home[1]);b.w.load.visible=false;
+ let scrap=j.scrap,msg='';
+ if(b.job==='pack'){let v=0;for(const k in b.used)v+=S.price[k]*b.used[k];liftQ.push({from:{x:5,z:0},to:TRUCK,pay:Math.round(v*1.3),msg:'Alus veokis',color:0xb89466});msg='Alus valmis, tõstuk viib veokisse';}
+ else{let q=j.qty;if(b.job==='cut'){const p=quality();q=0;for(let i=0;i<4;i++)if(Math.random()<p)q++;scrap+=(4-q)*2+S.set.k;msg=q<4?(4-q)+' toorikut praaki. Kontrolli plasma seadeid. ':'';}
+  S.stock[j.to]+=q;msg+='+'+q+' '+NAMES[j.to];}
+ S.scrap=+(S.scrap+scrap).toFixed(1);done.push(elapsed);toast(msg,'#57d38c');syncParts();syncScrap();save();render();}
+function stepJobs(dt){const k=speed();
+ for(const m in busy){const b=busy[m];if(!b)continue;const w=b.w,st=M[m];
+  if(b.state==='fetch'){if(follow(w,dt,3.4*k)){b.state='carry';w.load.visible=true;w.path=route(w,st.x+(m==='lathe'?.6:0),st.z+1.3);}}
+  else if(b.state==='carry'){if(follow(w,dt,3.4*k)){b.state='run';w.load.visible=false;w.g.rotation.y=Math.PI;}}
+  else{b.t+=dt*k;animate(m,b,Math.min(1,b.t/dur(b)),dt);for(const l of w.limbs)if(!l.leg)l.h.rotation.x=-1.1+Math.sin(b.t*9)*.15;if(b.t>=dur(b))finish(m);}}
+ for(const w of workers)if(!w.task)follow(w,dt,2.6);}
+const tmp=new THREE.Vector3();
+function animate(m,b,p,dt){const o=M[m];
+ if(m==='saw'){o.arm.rotation.x=.34*Math.sin(Math.min(1,p*1.1)*Math.PI);o.blade.rotation.x+=dt*30;o.stockT.scale.x=1-p*.6;if(p>.2&&p<.8){tmp.set(o.x+.35,1.1,o.z);emit(tmp,2,'spark');}}
+ if(m==='plasma'){const i=Math.min(3,p*4|0),q=p*4-i,c=o.cuts[i].userData,a=q*6.283;o.gan.position.x=c.x+Math.cos(a)*.27;o.head.position.z=c.z+Math.sin(a)*.27;o.nozzle.position.y=(S.set.h-1.5)*.04;
+  o.cuts.forEach((t,k)=>{const f=k<i?1:k===i?q:0;t.visible=f>0;if(f>0&&t.userData.f!==f){t.userData.f=f;t.geometry.dispose();t.geometry=new THREE.TorusGeometry(.27,.004+S.set.k*.006,6,40,f*6.283);}});
+  o.light.intensity=2+Math.random()*2;o.arc.scale.setScalar(.8+Math.random());o.arc.getWorldPosition(tmp);emit(tmp,3,'spark');}
+ if(m==='brake'){const c=(b.t*.6)%1,k=c<.5?c*2:2-c*2;o.ram.position.y=-.45*k;for(const h of o.wings)h.rotation.x=-h.userData.s*.75*(p>.25?Math.max(k,Math.min(1,(p-.25)*2)):k);}
+ if(m==='lathe'){o.chuck.rotation.x+=dt*25;const x=-.44+(1-p)*1.44;o.tool.position.x=x;const face=b.job==='flange';
+  o.seg.forEach((s,i)=>{s.rotation.y+=dt*25;const r=face?(i<3?1.5:.001):(-.44+i*.16>x?.65:1);s.scale.set(r,1,r);});o.tip.getWorldPosition(tmp);emit(tmp,1,'chip');}
+ if(m==='weld'){const a=p*12.56;o.spot.position.x=Math.cos(a)*.65;o.spot.position.z=Math.sin(a)*.35;const on=Math.random()<.75;o.spot.visible=on;o.light.intensity=on?3+Math.random()*3:0;if(on){o.spot.getWorldPosition(tmp);emit(tmp,3,'weld');}}
+ if(m==='pack'){o.crate.visible=true;o.crate.scale.y=Math.min(1,.2+p*1.5);o.wrap.visible=p>.65;o.wrap.scale.y=Math.max(.01,(p-.65)/.35);}}
+function idle(){const p=M.plasma;if(!busy.plasma){p.light.intensity=0;p.gan.position.x=-1.3;p.head.position.z=0;p.cuts.forEach(c=>c.visible=false);}
+ if(!busy.brake){M.brake.ram.position.y=0;M.brake.wings.forEach(h=>h.rotation.x=0);}
+ if(!busy.saw){M.saw.arm.rotation.x=0;M.saw.stockT.scale.x=1;}
+ if(!busy.weld){M.weld.spot.visible=false;M.weld.light.intensity=0;}
+ M.weld.fr.visible=!!busy.weld;if(!busy.pack){M.pack.crate.visible=false;M.pack.wrap.visible=false;}
+ for(const m in M){const b=busy[m];M[m].lamp.emissive.setHex(lunch()?0x2050ff:b?(b.state==='run'?0x20ff60:0xffa000):0x501008);}}
+
+/* ---------- Janno värvimisliin ---------- */
+const JSAYS=['Janno: „Värv peab kuivama, noormees.“','Janno: „Mina värvisin juba siis, kui sind polnud.“','Janno: „Veel üks kiht ja on ilus.“','Janno: „Kus mu kohv on?“'];
+function stepPaint(dt){
+ if(!paint&&freeQty('frame',true)>0){S.stock.frame--;paint={t:0};frameMat.color.copy(grayC);syncParts();render();}
+ if(!walk(janno,.9,5.4,dt,1.4))return;janno.g.rotation.y=Math.PI;
+ if(!paint){hookG.visible=false;for(const l of janno.limbs)if(!l.leg)l.h.rotation.x=0;return;}
+ paint.t+=dt;const p=paint.t/14;hookG.visible=true;
+ hookG.position.x=p<.3?-2.2+p/.3*2.2:p<.75?0:(p-.75)/.25*2.2;
+ const spraying=p>.3&&p<.75;for(const l of janno.limbs)if(!l.leg&&l.side>0)l.h.rotation.x=spraying?-1.4+Math.sin(paint.t*6)*.3:0;
+ if(spraying){frameMat.color.copy(grayC).lerp(paintC,(p-.3)/.45);tmp.set(.6+Math.sin(paint.t*6)*.2,1.3+Math.cos(paint.t*4)*.25,4.95);emit(tmp,3,'paint');}
+ if(p>=1){paint=null;S.stock.painted++;S.scrap+=.2;done.push(elapsed);toast(Math.random()<.3?JSAYS[Math.random()*JSAYS.length|0]:'+1 Värvitud raam','#5fd4ff');syncParts();save();render();}}
+
+/* ---------- ülemus ---------- */
+let bossCd=75,bossState=null,crack=0,snd=null;
+function crackSound(){try{if(!snd)return;const n=snd.createBuffer(1,snd.sampleRate*.12,snd.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,6);const s=snd.createBufferSource();s.buffer=n;s.connect(snd.destination);s.start();}catch(e){}}
+addEventListener('pointerdown',()=>{try{snd=snd||new(window.AudioContext||window.webkitAudioContext)();snd.resume();}catch(e){}},{once:true});
+const target=()=>S.workers*2;
+function stepBoss(dt){done=done.filter(t=>elapsed-t<60);bossCd-=dt;boost=Math.max(0,boost-dt);morale=Math.max(0,morale-dt);
+ if(!bossState&&bossCd<=0&&elapsed>75&&!lunch()&&done.length<target()){const w=workers[Math.random()*workers.length|0];bossState={w,t:0,state:'go'};toast('Ülemus: „Toodang langeb! Liigutage ennast!“','#ff6b5e');}
+ if(!bossState){walk(boss,-6.5+Math.sin(elapsed*.15)*.5,2.1,dt,1.5);return;}
+ const b=bossState,wp=b.w.g.position;
+ if(b.state==='go'){if(walk(boss,wp.x+1,wp.z+.9,dt,6)){b.state='whip';b.t=0;whip.visible=true;}}
+ else{b.t+=dt;boss.g.rotation.y=Math.atan2(wp.x-boss.g.position.x,wp.z-boss.g.position.z);
+  const ph=(b.t*1.4)%1,sw=ph<.6?ph/.6:1-(ph-.6)/.4;
+  whipSeg.forEach((s,i)=>{const u=i/9;s.position.y=Math.sin(u*3.14+sw*3)*.35*(1-sw*.6)+(1-sw)*u*.5;});
+  for(const l of boss.limbs)if(!l.leg&&l.side>0)l.h.rotation.x=-2.6+sw*1.6;
+  if(ph<crack){crackSound();b.w.body.position.y=.25;tmp.set((wp.x+boss.g.position.x)/2,1.2,(wp.z+boss.g.position.z)/2);emit(tmp,8,'spark');}crack=ph;
+  if(b.t>2.4){bossState=null;whip.visible=false;bossCd=40;boost=25;for(const l of boss.limbs)l.h.rotation.x=0;toast('Töötempo +40% (25 s)','#ffb020');}}}
+
+/* ---------- majandus ja kellaaeg ---------- */
+function newContract(){const list=['bracket','shaft','flange'].concat(S.rep>=2?['frame','painted']:[]),k=list[Math.random()*list.length|0],big=k==='frame'||k==='painted';
+ const n=(big?1:2)+(Math.random()*3|0)+Math.min(3,S.rep/4|0);S.contract={k,n,left:90+n*(big?45:20),pay:Math.round(GOODS[k]*n*1.6)};}
+if(!S.contract)newContract();
+function deliver(){const c=S.contract;if(S.stock[c.k]<c.n)return;S.stock[c.k]-=c.n;S.rep++;liftQ.push({from:{x:5,z:3},to:TRUCK,pay:c.pay,msg:'Leping täidetud',color:0x3d7bd6});toast('Tõstuk viib tellimuse veokisse','#57d38c');newContract();syncParts();save();render();}
+function spend(c){if(S.money<c){toast('Raha ei jätku','#ff6b5e');return false;}S.money-=c;return true;}
+function buy(k,n,quiet){const c=S.price[k]*n;if(S.money<c){if(!quiet)toast('Raha ei jätku','#ff6b5e');return;}S.money-=c;S.stock[k]+=n;if(liftQ.length<2&&!quiet)liftQ.push({from:TRUCK,to:{x:RACK.x+1,z:RACK.z+1.4},color:0x9aa3aa});save();render();}
+function sellScrap(){if(S.scrap<5)return;const pay=Math.round(S.scrap*S.scrapPrice);S.scrap=0;syncScrap();liftQ.push({from:{x:SCRAP.x-.3,z:SCRAP.z},to:TRUCK,pay,msg:'Vanaraud müüdud',color:0x8a5638});save();render();}
+const upCost=m=>150*S.lvl[m]*S.lvl[m],hireCost=()=>250*(S.workers-1),liftCost=600,autoCost=350;
+let mk=20,autoT=0,wasLunch=lunch();
+function economy(dt){
+ elapsed+=dt;S.clock+=dt*(1);
+ if(S.clock>=1020){S.clock=480;S.day++;const pay=60*S.workers+80+40*S.lifts;S.money=Math.max(0,S.money-pay);toast('Päeva palgad: -'+pay+' €','#ffb020');save();}
+ if(lunch()!==wasLunch){wasLunch=lunch();
+  if(wasLunch){const cost=8*(S.workers+1);S.money=Math.max(0,S.money-cost);toast('Tasustatud lõunapaus! Lõunaraha -'+cost+' €','#5fd4ff');
+   workers.forEach((w,i)=>{w.path=route(w,LUNCH.x-.9+(i%3)*.9,LUNCH.z+(i<3?-1.2:1.2));w.load.visible=false;});bossState=null;whip.visible=false;}
+  else{morale=40;toast('Lõuna läbi. Kõhud täis: tempo +20%','#57d38c');workers.forEach(w=>{const m=w.task;
+    if(m){const b=busy[m];if(b.state==='run'){w.path=route(w,M[m].x+(m==='lathe'?.6:0),M[m].z+1.3);b.state='carry';}else{b.state='fetch';w.path=route(w,RACK.x+1.5,RACK.z-.6);}}else w.path=route(w,w.home[0],w.home[1]);});}
+  render();}
+ mk-=dt;if(mk<=0){mk=25;for(const k in S.price)S.price[k]=Math.round((RAW[k]||GOODS[k])*(.85+Math.random()*.35));S.scrapPrice=+(.6+Math.random()*.7).toFixed(2);save();render();}
+ S.contract.left-=dt;if(S.contract.left<=0){S.rep=Math.max(0,S.rep-1);toast('Leping jäi täitmata, maine langes','#ff6b5e');newContract();render();}
+ autoT-=dt;if(autoT<=0){autoT=.7;for(const k of['pack','weld','flange','bend','shaft','cut','saw']){const to=JOBS[k].to;if(!S.auto[k]||lunch()||(to&&S.stock[to]>=Math.max(8,reserved(to))))continue;
+   if(S.autobuy&&!busy[JOBS[k].m]&&workers.some(w=>!w.task))for(const r in JOBS[k].need)if(RAW[r]&&!S.stock[r])buy(r,1,true);
+   start(k,true);}}
+ const s=S.stock;if(S.money<Math.min(S.price.sheet,S.price.profile,S.price.bar)&&Object.values(s).every(v=>!v)&&S.scrap<5&&!paint&&!liftQ.length&&lifts.every(l=>!l.task)&&Object.values(busy).every(b=>!b)){S.money+=90;toast('Tarnija ettemaks: +90 €');}}
+function stepLunch(dt){for(const w of workers)if(follow(w,dt,3.2)){w.g.rotation.y=Math.atan2(LUNCH.x-w.g.position.x,LUNCH.z-w.g.position.z);for(const l of w.limbs)if(!l.leg)l.h.rotation.x=-.9+Math.sin(elapsed*4+w.g.position.x*5)*.4;}
+ if(walk(janno,LUNCH.x+1.5,LUNCH.z,dt,2.6))janno.g.rotation.y=-Math.PI/2;walk(boss,LUNCH.x+2.3,LUNCH.z-1.3,dt,2);}
+
+/* ---------- menüü ---------- */
+let tab='work',ups=[],sel=null;
+const btn=(a,v,t,off,on)=>`<button data-a="${a}" data-v="${v}" ${off?'disabled':''} class="${on?'on':''}">${t}</button>`;
+const card=(title,sub,inner,right,id)=>`<div class="card" ${id?`id="c-${id}"`:''}><div class="head"><div><b>${title}</b><small>${sub}</small></div>${right||''}</div>${inner}</div>`;
+const needText=j=>Object.keys(j.need).map(k=>`${j.need[k]}× ${NAMES[k].toLowerCase()} (${S.stock[k]})`).join(' + ')||'kuni 3 valmistoodet (auto ootab 3)';
+function setText(){const q=Math.round(quality()*100);return`Tegelik kerf nende seadetega: <b>${realKerf()} mm</b><br>Lõike kvaliteet: <b style="color:var(--${q>89?'good':q>70?'amber':'bad'})">${q}%</b>`;}
+const slider=(k,n,u,min,max,step)=>`<label>${n}<b id="v-${k}">${S.set[k]} ${u}</b></label><input type="range" id="r-${k}" data-k="${k}" data-u="${u}" min="${min}" max="${max}" step="${step}" value="${S.set[k]}">`;
+let showSet=false,lastHtml='',held=false;
+$('body').addEventListener('pointerdown',()=>held=true);
+for(const t of['pointerup','pointercancel'])addEventListener(t,()=>setTimeout(()=>{held=false;},50));
+function render(){let h=`<div class="chips">${Object.keys(NAMES).map(k=>`<span>${NAMES[k]} <b>${S.stock[k]}</b></span>`).join('')}</div>`;
+ if(tab==='work'){
+  for(const m of Object.keys(MN)){let inner='';
+   for(const k in JOBS){const j=JOBS[k];if(j.m!==m)continue;
+    inner+=`<div class="row"><div>${j.name}<small>${needText(j)}</small></div>${btn('run',k,busy[m]&&busy[m].job===k?'Töös':'Alusta',!!busy[m]||!can(k)||lunch())}${S.owned[k]?btn('auto',k,'Auto '+(S.auto[k]?'sees':'väljas'),false,S.auto[k]):btn('buyauto',k,'Auto '+autoCost+' €',S.money<autoCost)}</div>`;}
+   if(m==='plasma'&&showSet)inner+=`<div class="set" style="margin-top:10px">${slider('v','Lõikekiirus','mm/min',1000,4000,100)}${slider('h','Lõikekõrgus','mm',.5,5,.1)}${slider('k','Kerf (kompensatsioon)','mm',.8,3,.05)}<div id="qinfo">${setText()}</div><small style="color:var(--mute)">Mängulised väärtused, mitte päris pingi jaoks.</small></div>`;
+   h+=card(MN[m],'Tase '+S.lvl[m],`<div class="prog"><i id="p-${m}"></i></div>${inner}`,m==='plasma'?btn('set','',showSet?'Sulge seaded':'⚙ Seaded'):btn('focus',m,'Vaata'),m);}
+  h+=card('Värvimisliin','Janno värvib raamid ise, lepingu jagu jätab alles',`<div class="prog"><i id="p-paint"></i></div>`,btn('focus','paint','Vaata'));}
+ if(tab==='store'){
+  let r='';for(const k in RAW)r+=`<div class="row"><div>${NAMES[k]}<small>${S.price[k]} € tk · laos ${S.stock[k]}</small></div>${btn('buy',k,'Osta 1',S.money<S.price[k])}${btn('buy5',k,'Osta 5',S.money<S.price[k]*5)}</div>`;
+  h+=card('Tooraine','',r);
+  r='';for(const k in GOODS)r+=`<div class="row"><div>${NAMES[k]}<small>${S.price[k]} € tk · laos ${S.stock[k]}</small></div>${btn('sell',k,'Müü 1',!S.stock[k])}${btn('sellall',k,'Müü kõik',!S.stock[k])}</div>`;
+  h+=card('Valmistoodang','Pakitud alus toob 30% rohkem',r);
+  h+=card('Vanaraua hunnik',`${S.scrap.toFixed(1)} kg · ${S.scrapPrice} €/kg`,'',btn('scrap','',`Müü ${Math.round(S.scrap*S.scrapPrice)} €`,S.scrap<5));}
+ if(tab==='up'){
+  let r='';for(const m in MN)r+=`<div class="row"><div>${MN[m]}<small>Tase ${S.lvl[m]} / 5 · kiirem töö</small></div>${btn('up',m,S.lvl[m]>=5?'Maks':upCost(m)+' €',S.lvl[m]>=5||S.money<upCost(m))}</div>`;
+  h+=card('Masinad','',r);
+  h+=card('Töölised: '+S.workers,'Palk 60 € päevas igaühele','',btn('hire','',S.workers>=6?'Täis':'Palka '+hireCost()+' €',S.workers>=6||S.money<hireCost()));
+  h+=card('Tõstukid: '+S.lifts,'Juhi palk 40 € päevas','',btn('lift','',S.lifts>=2?'Täis':liftCost+' €',S.lifts>=2||S.money<liftCost));
+  h+=card('Automaatne tooraine ost','Ostab materjali automaatsete tööde jaoks','',btn('autobuy','',S.autobuy?'Sees':'Väljas',false,S.autobuy));
+  h+=card('Alusta otsast','Kustutab salvestuse','',btn('reset','','Nulli'));}
+ if(h!==lastHtml&&!held){lastHtml=h;const b=$('body'),y=b.scrollTop;b.innerHTML=h;b.scrollTop=y;}hud();}
+const two=n=>String(n).padStart(2,'0');
+function hud(){const t=Math.floor(S.clock);$('money').textContent=Math.floor(S.money)+' €';$('clock').textContent=`Päev ${S.day} · ${two(t/60|0)}:${two(t%60)}${lunch()?' · LÕUNA':''}`;
+ $('stat').textContent=`Maine ${S.rep} · Toodang ${done.length}/${target()} minutis${boost>0?' · piitsa hoog':''}${morale>0?' · hea tuju':''}`;
+ const c=S.contract;$('ctext').innerHTML=`Leping: <b>${c.n}× ${NAMES[c.k]}</b> = <b style="color:var(--amber)">${c.pay} €</b> · ${Math.min(S.stock[c.k],c.n)}/${c.n} · ${Math.ceil(c.left)} s`;$('dl').disabled=S.stock[c.k]<c.n;}
+function progress(){if(tab!=='work')return;for(const m in busy){const e=$('p-'+m),b=busy[m];if(e)e.style.width=b&&b.state==='run'?Math.min(100,b.t/dur(b)*100)+'%':'0';}
+ const e=$('p-paint');if(e)e.style.width=paint?Math.min(100,paint.t/14*100)+'%':'0';}
+let focus=null,resetArm=0;
+function look(m){sel=m;focus=m==='paint'?[LINE.x,LINE.z]:[M[m].x,M[m].z];zoom=.55;$('home').hidden=false;}
+$('home').addEventListener('click',()=>{focus=null;zoom=1;$('home').hidden=true;});
+$('dl').addEventListener('click',deliver);
+$('body').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;S.set[k]=+t.value;$('v-'+k).textContent=t.value+' '+t.dataset.u;$('qinfo').innerHTML=setText();});
+$('body').addEventListener('change',e=>{if(e.target.dataset.k){save();render();}});
+$('body').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const {a,v}=b.dataset;
+ if(a==='run')start(v);if(a==='buy')buy(v,1);if(a==='buy5')buy(v,5);
+ if((a==='sell'||a==='sellall')&&S.stock[v]>0){const n=a==='sell'?1:S.stock[v];S.stock[v]-=n;S.money+=n*S.price[v];syncParts();}
+ if(a==='scrap')sellScrap();if(a==='auto')S.auto[v]=!S.auto[v];
+ if(a==='buyauto'&&spend(autoCost)){S.owned[v]=true;S.auto[v]=true;}
+ if(a==='set'){showSet=!showSet;if(showSet)look('plasma');}
+ if(a==='focus')look(v);
+ if(a==='up'&&S.lvl[v]<5&&spend(upCost(v)))S.lvl[v]++;
+ if(a==='hire'&&S.workers<6&&spend(hireCost())){S.workers++;addWorker();}
+ if(a==='lift'&&S.lifts<2&&spend(liftCost)){S.lifts++;addLift();}
+ if(a==='autobuy')S.autobuy=!S.autobuy;
+ if(a==='reset'){if(Date.now()-resetArm<3000){try{localStorage.removeItem('bwmetall');}catch(x){}S=fresh();save=()=>{};location.reload();return;}resetArm=Date.now();toast('Vajuta veel kord, et kustutada','#ff6b5e');return;}
+ save();render();});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t,d=$('deck');
+ if(t==='hide'){const m=d.classList.toggle('mini');b.innerHTML=m?'<i>▴</i>Ava':'<i>▾</i>Peida';}
+ else{tab=t;d.classList.remove('mini');$('hide').innerHTML='<i>▾</i>Peida';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));$('body').scrollTop=0;render();}resize();});
+
+/* ---------- kaamera: lohista pööramiseks, näpistus suumiks, puuduta masinat ---------- */
+let yaw=0,pitch=.82,zoom=1,pinch=0,moved=0;const ptr=new Map(),aim=new THREE.Vector3(0,.5,1),el=R.domElement;
+el.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=ptr.size===1?0:99;pinch=0;try{el.setPointerCapture(e.pointerId);}catch(x){}});
+el.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+ if(ptr.size===1){yaw=Math.max(-1.3,Math.min(1.3,yaw-dx*.006));pitch=Math.max(.25,Math.min(1.35,pitch+dy*.005));}
+ else{const [a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch&&d)zoom=Math.max(.3,Math.min(1.6,zoom*pinch/d));pinch=d;}});
+const ray=new THREE.Raycaster();
+function up(e){if(ptr.size===1&&moved<8&&e.type==='pointerup'){const r=el.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
+ const h=ray.intersectObjects(hit)[0];if(h){const m=h.object.userData.m;look(m);if(m==='plasma')showSet=true;document.querySelector('nav [data-t=work]').click();const c=$('c-'+m);if(c)$('body').scrollTop=c.offsetTop-$('body').offsetTop;}}
+ ptr.delete(e.pointerId);pinch=0;}
+el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);
+
+/* lisaboonus: ajasta õigel hetkel */
+let tuneT=25;
+function stepTune(dt){tuneT-=dt;const e=$('tune');if(tuneT<=0&&e.hidden&&Object.values(busy).some(b=>b&&b.state==='run')){e.hidden=false;e.textContent='🔧 Hoolda masinat +25 €';tuneT=8;}else if(tuneT<=0&&!e.hidden){e.hidden=true;tuneT=25;}}
+$('tune').addEventListener('click',()=>{S.money+=25;$('tune').hidden=true;tuneT=30;hud();});
+
+/* ---------- tsükkel ---------- */
+let last=performance.now(),ui=0;
+function loop(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
+ economy(dt);
+ if(lunch())stepLunch(dt);else{stepJobs(dt);stepPaint(dt);stepBoss(dt);}
+ stepLifts(dt);idle();physParts(dt);physScrap(dt);physSparks(dt);stepTune(dt);
+ for(const w of workers)w.body.position.y=Math.max(0,w.body.position.y-dt*.9);
+ for(const k in rawMeshes)rawMeshes[k].forEach((o,i)=>o.visible=i<S.stock[k]);
+ ui+=dt;if(ui>.3){ui=0;render();progress();}
+ if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').textContent='';}
+ const d=Math.max(17,15/Math.max(.55,cam.aspect))*zoom,k=Math.min(1,dt*5);
+ aim.x+=((focus?focus[0]:0)-aim.x)*k;aim.z+=((focus?focus[1]:1)-aim.z)*k;
+ cam.position.set(aim.x+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,aim.z+Math.cos(yaw)*Math.cos(pitch)*d);cam.lookAt(aim);
+ R.render(scene,cam);requestAnimationFrame(loop);}
+addEventListener('pagehide',()=>save());
+resize();syncParts();syncScrap();render();toast('Tere tulemast B&W Metalli! Alusta plasmast või saest.');requestAnimationFrame(loop);
+</script>
